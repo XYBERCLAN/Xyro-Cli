@@ -89,6 +89,8 @@ function toEntries(p: Provider, models: DiscoveredModel[]): ModelEntry[] {
  */
 export function healModel(providerId: string, model: string): string | null {
   const id = canonicalProviderId(providerId);
+  const loadState = providerLoadState(id);
+  if (loadState === "loading" || loadState === "offline" || loadState === "rejected") return null;
   const live = (readCache()[id]?.models ?? []).filter((m) => isChatModel(m.id));
   if (!live.length || live.some((m) => m.id === model)) return null;
   const preferred = providerById(id)?.defaultModel;
@@ -128,7 +130,7 @@ export async function refreshConnectedProviders(opts: { force?: boolean; onUpdat
     state.set(p.id, "loading");
     opts.onUpdate?.();
     try {
-      const models = await fetchLiveProviderModels(p.baseURL, getProviderKey(p.id)!, p.id, p.models);
+      const models = await fetchLiveProviderModels(p.baseURL, getProviderKey(p.id)!, p.id, p.models, { requireLive: true });
       const entries = toEntries(p, models);
       registerDiscoveredModels(entries);
       cache[p.id] = { fetchedAt: Date.now(), models: entries };

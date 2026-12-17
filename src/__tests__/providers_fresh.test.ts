@@ -3,20 +3,25 @@ import assert from "node:assert";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { healModel, isChatModel } from "../models/live.js";
+import { healModel, isChatModel, liveFreeModels, providerLoadState, refreshConnectedProviders } from "../models/live.js";
+import { saveProviderKey } from "../config/persist.js";
 import { describeError } from "../providers/llm.js";
 import { FREE_PROVIDERS } from "../ui/prompts.js";
 
 let oldXdg: string | undefined;
+const oldAppData = process.env.APPDATA;
 let dir: string;
 beforeEach(() => {
   oldXdg = process.env.XDG_CONFIG_HOME;
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "xyro-fresh-"));
   process.env.XDG_CONFIG_HOME = dir;
+  if (process.platform === "win32") process.env.APPDATA = dir;
 });
 afterEach(() => {
   if (oldXdg === undefined) delete process.env.XDG_CONFIG_HOME;
   else process.env.XDG_CONFIG_HOME = oldXdg;
+  if (oldAppData === undefined) delete process.env.APPDATA;
+  else process.env.APPDATA = oldAppData;
 });
 
 const cache = (models: { id: string; isFree?: boolean }[]) => {
@@ -28,6 +33,35 @@ const cache = (models: { id: string; isFree?: boolean }[]) => {
 };
 
 describe("Providers stay current", () => {
+  it("only a successful refresh can replace the cache and retire the selected model", async (t) => {
+    saveProviderKey("nvidia", "test-key");
+    const file = path.join(dir, "xyro", "models-cache.json");
+    const provider = FREE_PROVIDERS.find((p) => p.id === "nvidia")!;
+    let status = 0;
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+      if (!url.startsWith(provider.baseURL) || !status) throw new Error("offline");
+      return Response.json({ data: [{ id: "fresh/model" }] }, { status });
+    });
+    await refreshConnectedProviders();
+    assert.equal(providerLoadState("nvidia"), "offline");
+    assert.equal(fs.existsSync(file), false);
+
+    cache([{ id: "previous/model" }]);
+    const before = fs.readFileSync(file, "utf8");
+    for (status of [429, 502, 401]) {
+      await refreshConnectedProviders({ force: true });
+      assert.equal(providerLoadState("nvidia"), status === 401 ? "rejected" : "offline");
+      assert.equal(fs.readFileSync(file, "utf8"), before);
+      assert.deepEqual(liveFreeModels("nvidia"), ["previous/model"]);
+      assert.equal(healModel("nvidia", "chosen/model"), null);
+    }
+    status = 200;
+    await refreshConnectedProviders({ force: true });
+    assert.equal(providerLoadState("nvidia"), "ok");
+    assert.match(fs.readFileSync(file, "utf8"), /fresh\/model/);
+    assert.ok(healModel("nvidia", "chosen/model"));
+  });
+
   it("a model the provider retired is replaced by its default, or the best live chat model", () => {
     const def = FREE_PROVIDERS.find((p) => p.id === "nvidia")!.defaultModel;
     cache([{ id: def }, { id: "nvidia/nemotron-3.5-content-safety" }, { id: "other/model-instruct" }]);
