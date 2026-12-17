@@ -39,11 +39,18 @@ export function backupFile(absPath: string): string | null {
     const dir = backupDirFor(absPath);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const ts = Date.now();
-    const backupFile = join(dir, `${ts}.bak`);
-    writeFileSync(backupFile, content, "utf-8");
-    // Store metadata JSON alongside so revert knows the original absolute path.
-    writeFileSync(join(dir, `${ts}.json`), JSON.stringify({ path: absPath, ts }), "utf-8");
-    return backupFile;
+    for (let sequence = 0; ; sequence++) {
+      const stem = sequence === 0 ? `${ts}` : `${ts}-${sequence}`;
+      const file = join(dir, `${stem}.bak`);
+      try {
+        writeFileSync(file, content, { encoding: "utf-8", flag: "wx" });
+      } catch (err) {
+        if (err instanceof Error && "code" in err && err.code === "EEXIST") continue;
+        throw err;
+      }
+      writeFileSync(join(dir, `${stem}.json`), JSON.stringify({ path: absPath, ts }), "utf-8");
+      return file;
+    }
   } catch {
     return null;
   }
@@ -65,7 +72,9 @@ export function listBackups(absPath: string): { file: string; ts: number }[] {
       // skip corrupted metadata
     }
   }
-  return backups.sort((a, b) => b.ts - a.ts);
+  // The original timestamp-only snapshot precedes any numbered collisions.
+  const sequence = (file: string) => Number(/-(\d+)\.bak$/.exec(file)?.[1] ?? 0);
+  return backups.sort((a, b) => b.ts - a.ts || sequence(b.file) - sequence(a.file));
 }
 
 export async function revertFile(args: { path: string }): Promise<string> {
