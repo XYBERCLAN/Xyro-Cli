@@ -9,7 +9,7 @@ import { callLLMStream, ModelSwitch, setRetryReporter } from "../providers/llm.j
 import { poolStatus, isCoolingDown, _resetPool, buildCandidates, hedgeDelayMs, noteRateLimit, isKeyRejected } from "../providers/pool.js";
 import { FREE_PROVIDERS } from "../ui/prompts.js";
 
-type Behaviour = (model: string) => { status?: number; error?: string; text?: string; cutMidStream?: boolean; delayMs?: number };
+type Behaviour = (model: string) => { status?: number; error?: string; text?: string; cutMidStream?: boolean; delayMs?: number; waitFor?: Promise<void> };
 const aborted: Record<string, number> = { a: 0, b: 0 };
 const hits: Record<string, string[]> = { a: [], b: [] };
 let behaviourA: Behaviour = () => ({ text: "A ok" });
@@ -23,6 +23,7 @@ function fakeProvider(name: "a" | "b", get: () => Behaviour): http.Server {
       const { model } = JSON.parse(body);
       hits[name].push(model);
       const b = get()(model);
+      if (b.waitFor) await b.waitFor;
       if (b.delayMs) {
         let closed = false;
         res.on("close", () => {
@@ -52,6 +53,7 @@ let urlA = "";
 let urlB = "";
 const saved: Record<string, string> = {};
 let oldXdg: string | undefined;
+const oldAppData = process.env.APPDATA;
 
 before(async () => {
   serverA = fakeProvider("a", () => behaviourA);
@@ -69,6 +71,7 @@ before(async () => {
   oldXdg = process.env.XDG_CONFIG_HOME;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "xyro-pool-"));
   process.env.XDG_CONFIG_HOME = tmp;
+  if (process.platform === "win32") process.env.APPDATA = tmp;
   fs.mkdirSync(path.join(tmp, "xyro"), { recursive: true });
   fs.writeFileSync(path.join(tmp, "xyro", "config.json"), JSON.stringify({ providerKeys: { google: "ka", openrouter: "kb" } }));
 });
@@ -79,6 +82,8 @@ after(() => {
   for (const [id, url] of Object.entries(saved)) FREE_PROVIDERS.find((x) => x.id === id)!.baseURL = url;
   if (oldXdg === undefined) delete process.env.XDG_CONFIG_HOME;
   else process.env.XDG_CONFIG_HOME = oldXdg;
+  if (oldAppData === undefined) delete process.env.APPDATA;
+  else process.env.APPDATA = oldAppData;
 });
 
 beforeEach(() => {
@@ -178,6 +183,26 @@ describe("Hedged requests", () => {
     assert.equal(switches[0].reason, "slow to respond");
     await new Promise((res) => setTimeout(res, 100));
     assert.equal(aborted.a, 1, "the losing request was aborted");
+    assert.equal(poolStatus().find((p) => p.providerId === "google")!.requestsToday, 0);
+  });
+
+  it("keeps a backup's 429 cooldown when the primary later wins", async () => {
+    let release!: () => void;
+    const waitFor = new Promise<void>((resolve) => { release = resolve; });
+    behaviourA = () => ({ text: "A wins", waitFor });
+    behaviourB = () => ({ status: 429, error: "rate limit reached, retry after 120s" });
+    const answer = hedgeAsk();
+    const deadline = Date.now() + 10_000;
+    while (!isCoolingDown("openrouter") && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    release();
+    assert.equal((await answer).text, "A wins");
+    const backup = poolStatus().find((p) => p.providerId === "openrouter")!;
+    assert.equal(backup.rateLimitsToday, 1);
+    assert.ok(backup.coolingForMs > 0);
+    assert.equal(backup.requestsToday, 0);
+    assert.equal(poolStatus().find((p) => p.providerId === "google")!.requestsToday, 1);
   });
 
   it("no backup request when the provider answers in time", async () => {
