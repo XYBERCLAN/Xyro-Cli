@@ -15,7 +15,8 @@ import { getPlanModeToolDefinitions, getToolDefinitions, getAllToolDefinitions, 
 import { shouldAskPermission, requestPermission } from "../tools/permissions.js";
 import { findFiles } from "../tools/find_files.js";
 import { clearSkillsCache, loadSkills } from "../config/skills.js";
-import { backupFile, revertFile } from "../tools/undo.js";
+import { backupFile, listBackups, revertFile } from "../tools/undo.js";
+import { randomUUID } from "node:crypto";
 import { writeFile, editFile } from "../tools/write.js";
 
 const TEST_ROOT = join(process.cwd(), "__test_features__");
@@ -236,6 +237,31 @@ describe("Paquet F — snapshot/revert (undo)", () => {
     const reverted = await revertFile({ path: "edit.txt" });
     assert.ok(reverted.includes("Reverted"));
     assert.equal(readFileSync(join(TEST_ROOT, "edit.txt"), "utf-8"), "one two\n");
+  });
+
+  it("rejected and unchanged edits keep the last real undo point", async () => {
+    const path = `${randomUUID()}.txt`;
+    writeFileSync(path, "original");
+    await writeFile({ path, content: "two two" });
+    assert.match(await editFile({ path, old_text: "two", new_text: "one" }), /matches 2 places/);
+    await writeFile({ path, content: "two two" });
+    await editFile({ path, old_text: "two", new_text: "two", replace_all: true });
+    assert.equal(listBackups(join(TEST_ROOT, path)).length, 1);
+    await revertFile({ path });
+    assert.equal(readFileSync(path, "utf8"), "original");
+  });
+
+  it("orders snapshots made in one millisecond newest first", async (t) => {
+    const path = `${randomUUID()}.txt`;
+    const now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    writeFileSync(path, "0");
+    for (let i = 1; i <= 12; i++) await writeFile({ path, content: String(i) });
+    const snapshots = listBackups(join(TEST_ROOT, path));
+    assert.deepEqual(snapshots.map((b) => readFileSync(b.file, "utf8")),
+      Array.from({ length: 12 }, (_, i) => String(11 - i)));
+    await revertFile({ path });
+    assert.equal(readFileSync(path, "utf8"), "11");
   });
 
   it("revert_file reports cleanly when there is no history", async () => {

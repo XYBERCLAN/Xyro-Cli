@@ -23,12 +23,12 @@ export async function writeFile(args: { path: string; content: string }): Promis
   // Show diff if file already exists
   let diffPreview = "";
   if (existsSync(filePath)) {
-    backupFile(filePath); // snapshot for revert_file
     const oldContent = readFileSync(filePath, "utf-8");
     if (oldContent === args.content) {
       return `ℹ️ ${normalizeForDisplay(filePath)} — no changes needed`;
     }
     diffPreview = "\n" + generateDiff(oldContent, args.content, normalizeForDisplay(filePath)) + "\n";
+    backupFile(filePath);
   } else {
     diffPreview = pc.dim(`  (new file: ${normalizeForDisplay(filePath)})`) + "\n";
   }
@@ -54,7 +54,6 @@ export async function editFile(args: {
   if (!content.includes(args.old_text)) {
     return "❌ Target text not found in file";
   }
-  backupFile(filePath); // snapshot for revert_file
   const occurrenceCount = content.split(args.old_text).length - 1;
   if (occurrenceCount > 1 && args.replace_all !== true) {
     return `❌ Target text matches ${occurrenceCount} places in ${normalizeForDisplay(filePath)} — include more surrounding context to make it unique, or set replace_all: true`;
@@ -63,7 +62,9 @@ export async function editFile(args: {
   const updated = replaceAll
     ? content.split(args.old_text).join(args.new_text)
     : content.replace(args.old_text, args.new_text);
+  if (updated === content) return `ℹ️ ${normalizeForDisplay(filePath)} — no changes needed`;
   const diffPreview = "\n" + generateInlineDiff(args.old_text, args.new_text, normalizeForDisplay(filePath)) + "\n";
+  backupFile(filePath);
   writeFileSync(filePath, updated, "utf-8");
   const note = replaceAll
     ? pc.dim(` (${occurrenceCount} occurrence(s) replaced)`)
