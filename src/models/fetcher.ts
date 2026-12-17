@@ -133,7 +133,8 @@ export async function fetchLiveProviderModels(
   baseURL: string,
   apiKey?: string,
   providerId = "",
-  fallbackIds: string[] = []
+  fallbackIds: string[] = [],
+  opts: { requireLive?: boolean } = {}
 ): Promise<DiscoveredModel[]> {
   const modelsMap = new Map<string, DiscoveredModel>();
 
@@ -153,9 +154,9 @@ export async function fetchLiveProviderModels(
     headers["X-Title"] = "XYRO CLI";
   }
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
 
     // OpenRouter's model list is public, so validate the key on its own endpoint
     if (apiKey && (providerId === "openrouter" || cleanBase.includes("openrouter.ai"))) {
@@ -168,35 +169,36 @@ export async function fetchLiveProviderModels(
       headers,
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-
     if (providerId !== "local" && (res.status === 401 || res.status === 403)) {
       throw new KeyRejectedError(res.status);
     }
 
-    if (res.ok) {
-      const body = (await res.json()) as any;
-      const rawList: any[] = Array.isArray(body)
-        ? body
-        : Array.isArray(body?.data)
-          ? body.data
-          : Array.isArray(body?.models)
-            ? body.models
-            : [];
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      for (const item of rawList) {
-        const id = typeof item === "string" ? item : item.id || item.name;
-        if (!id || typeof id !== "string") continue;
-        if (!isChatModel(id, typeof item === "string" ? undefined : item)) continue;
-        const name = item.name || id;
-        const pricing = item.pricing;
-        const model = classifyModel(id, name, providerId, pricing);
-        modelsMap.set(id, model);
-      }
+    const body = (await res.json()) as any;
+    const rawList: any[] = Array.isArray(body)
+      ? body
+      : Array.isArray(body?.data)
+        ? body.data
+        : Array.isArray(body?.models)
+          ? body.models
+          : [];
+
+    for (const item of rawList) {
+      const id = typeof item === "string" ? item : item.id || item.name;
+      if (!id || typeof id !== "string") continue;
+      if (!isChatModel(id, typeof item === "string" ? undefined : item)) continue;
+      const name = item.name || id;
+      const pricing = item.pricing;
+      const model = classifyModel(id, name, providerId, pricing);
+      modelsMap.set(id, model);
     }
   } catch (err) {
     if (err instanceof KeyRejectedError) throw err;
-    // Network timeout or error — fallback smoothly
+    if (opts.requireLive) throw err;
+    // Direct picker calls keep the historical fallback behavior.
+  } finally {
+    clearTimeout(timeout);
   }
 
   for (const fid of fallbackIds) {
