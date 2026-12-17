@@ -5,8 +5,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Agent } from "../agent/loop.js";
+import type { Message } from "../agent/types.js";
 
-type Mode = "slow-text" | "long-command" | "quick";
+type Mode = "slow-text" | "long-command" | "quick" | "repeated-tools";
+let lastRequest: Message[];
 let mode: Mode = "quick";
 let calls = 0;
 let server: http.Server;
@@ -18,13 +20,20 @@ before(async () => {
     req.on("data", (c) => (body += c));
     req.on("end", async () => {
       calls++;
-      const last = JSON.parse(body).messages.at(-1);
+      lastRequest = JSON.parse(body).messages;
+      const last = lastRequest.at(-1)!;
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       const send = (delta: object) => res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`);
       if (mode === "slow-text") {
         send({ role: "assistant", content: "Here is the first part" });
         await new Promise((r) => setTimeout(r, 4000)); // the rest would take a while
         send({ content: " and the rest." });
+      } else if (mode === "repeated-tools" && calls <= 2) {
+        const names = calls === 1 ? ["read_file", "read_file"] : ["read_file", "write_file", "end_turn"];
+        send({ role: "assistant", tool_calls: names.map((name, index) => ({
+          index, id: `${calls}-${index}`, type: "function",
+          function: { name, arguments: JSON.stringify({ path: "a.txt", content: "overwritten" }) },
+        })) });
       } else if (mode === "long-command" && last.role === "user") {
         send({ role: "assistant", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "run_command", arguments: JSON.stringify({ command: "sleep 30; echo done" }) } }, { index: 1, id: "c2", type: "function", function: { name: "read_file", arguments: JSON.stringify({ path: "a.txt" }) } }] });
       } else {
@@ -68,6 +77,27 @@ function agentWithUi() {
 }
 
 const lastMessages = (agent: Agent) => (agent as unknown as { history: { getAll(): { role: string; content: string | null; tool_call_id?: string }[] } }).history.getAll();
+
+it("answers every call after the loop guard trips without executing the rest of the batch", async () => {
+  mode = "repeated-tools";
+  fs.writeFileSync("a.txt", "original");
+  const { agent, shown } = agentWithUi();
+  await agent.run("read a.txt");
+  const results = agent.getHistory().filter((m) => m.role === "tool");
+  assert.deepEqual(results.map((m) => m.tool_call_id), ["1-0", "1-1", "2-0", "2-1", "2-2"]);
+  assert.match(results[1].content!, /original/);
+  assert.match(results[2].content!, /Stopped: read_file/);
+  for (const result of results.slice(3)) assert.match(result.content!, /Not run: .*loop/);
+  assert.equal(fs.readFileSync("a.txt", "utf8"), "original");
+  assert.match(shown(), /Stopped a loop/);
+  assert.equal(calls, 2);
+
+  await agent.run("continue");
+  const sent = lastRequest.filter((m) => m.role === "tool");
+  assert.deepEqual(sent.map((m) => m.tool_call_id), results.map((m) => m.tool_call_id));
+  for (const result of sent.slice(3)) assert.match(result.content!, /Not run: .*loop/);
+  assert.equal(agent.getHistory().at(-1)!.content, "Fresh answer.");
+});
 
 describe("Esc stops XYRO", () => {
   it("stops a reply mid-stream, keeps what was said, and the next turn works", async () => {

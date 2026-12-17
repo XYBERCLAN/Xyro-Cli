@@ -575,7 +575,6 @@ export class Agent {
     let recoveredThisTurn = false;
     let partial = ""; // text streamed so far in the current model call (kept if the user stops)
     let lastToolRun: { sig: string; run: number } | null = null;
-    let doomDetected = false;
     // Intent guard: re-check saved requirements once per turn after file changes
     let changedFiles = false;
     let intentsChecked = false;
@@ -746,10 +745,12 @@ export class Agent {
         console.log(`  ${pc.dim("┃")} ${pc.dim(`executing ${totalTools} tool calls...`)}`);
       }
 
+      let doomDetected = false;
       for (const tc of response.tool_calls) {
         // Stopped mid-way: every remaining call still gets a result, so the conversation stays valid
-        if (isStopped()) {
-          this.history.add({ role: "tool", tool_call_id: tc.id, content: "⛔ Not run: the user stopped this turn." });
+        if (doomDetected || isStopped()) {
+          const content = doomDetected ? "⛔ Not run: stopped a repeated tool loop." : "⛔ Not run: the user stopped this turn.";
+          this.history.add({ role: "tool", tool_call_id: tc.id, content });
           continue;
         }
         toolCallCount++;
@@ -769,7 +770,7 @@ export class Agent {
         if (track.isDoom) {
           doomDetected = true;
           this.history.add({ role: "tool", tool_call_id: tc.id, content: `⛔ Stopped: ${name} was called with the same arguments ${DOOM_LOOP_THRESHOLD} times in a row. Change approach or explain what is blocking you.` });
-          break;
+          continue;
         }
 
         // Permission gate: deny rules block, allow rules run, the rest asks.
@@ -846,6 +847,14 @@ export class Agent {
         break;
       }
 
+      if (doomDetected) {
+        const note = `⚠️ Stopped a loop: the same tool call repeated ${DOOM_LOOP_THRESHOLD} times. Tell me how you'd like to proceed.`;
+        this.history.add({ role: "assistant", content: note });
+        this.output?.onAssistantText?.(note);
+        this.output?.onAssistantDone?.((Date.now() - turnStart) / 1000);
+        break;
+      }
+
       // Plan first: a multi-step request that started without a plan gets one reminder
       if (response.tool_calls.some((tc) => PLANNING_TOOLS.has(tc.function.name))) planned = true;
       if (dispatch?.multiStep && !dispatch.frugal && !planned && !planNudged) {
@@ -855,14 +864,6 @@ export class Agent {
 
       // The model explicitly ended its turn
       if (response.tool_calls.some((tc) => END_TURN_TOOL_NAMES.has(tc.function.name))) {
-        this.output?.onAssistantDone?.((Date.now() - turnStart) / 1000);
-        break;
-      }
-
-      if (doomDetected) {
-        const note = `⚠️ Stopped a loop: the same tool call repeated ${DOOM_LOOP_THRESHOLD} times. Tell me how you'd like to proceed.`;
-        this.history.add({ role: "assistant", content: note });
-        this.output?.onAssistantText?.(note);
         this.output?.onAssistantDone?.((Date.now() - turnStart) / 1000);
         break;
       }
