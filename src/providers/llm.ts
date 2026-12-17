@@ -511,7 +511,6 @@ async function callLLMStreamOnce(
         announce(winner, raced.winner === 1 ? "slow to respond" : undefined);
         const u = raced.res.usage as { total_tokens?: number } | null | undefined;
         noteSuccess(winner.providerId, u?.total_tokens ?? 0);
-        if (raced.backupStarted) noteSuccess((raced.winner === 0 ? backup : c).providerId, 0);
         return { ...raced.res, actualModel: winner.model, providerId: winner.providerId };
       }
       const res = await attempt(cl, c, messages, emit, toolsOverride, isLast, {
