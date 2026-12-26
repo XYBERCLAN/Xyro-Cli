@@ -2139,11 +2139,13 @@ export class TuiApp {
     // Enter
     if (cp === 13) {
       this.closeAnyOverlay();
+      // While a turn is running, Enter keeps the typed draft (not sent, not queued)
+      if (this.busy) return;
       const text = this.input.trim();
       this.input = "";
       this.cursorPos = 0;
       this.historyIdx = -1;
-      if (!text || this.busy) return;
+      if (!text) return;
 
       // Pop-out modal triggers
       if (text === "/rewind" || text === "/undo") {
