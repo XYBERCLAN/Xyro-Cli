@@ -191,3 +191,72 @@ describe("approval diff preview", () => {
     modal.handleKey("n");
   });
 });
+
+describe("input UX — Enter while busy", () => {
+  type AppState = {
+    handleKey(k: string): void;
+    input: string;
+    cursorPos: number;
+    historyIdx: number;
+    busy: boolean;
+    history: string[];
+  };
+
+  it("keeps the typed draft when Enter is pressed while a turn is running", () => {
+    const app = new TuiApp();
+    const anyApp = app as unknown as AppState;
+    const sent: string[] = [];
+    app.onSubmit(async (text) => { sent.push(text); });
+    anyApp.busy = true;
+    anyApp.input = "hello";
+    anyApp.cursorPos = 5;
+    anyApp.historyIdx = 2;
+    anyApp.handleKey("\r");
+    assert.equal(anyApp.input, "hello", "draft is kept, not cleared");
+    assert.equal(anyApp.cursorPos, 5);
+    assert.equal(anyApp.historyIdx, 2);
+    assert.deepEqual(sent, [], "nothing is sent while busy");
+    assert.deepEqual(anyApp.history, [], "nothing is queued into history");
+  });
+
+  it("keeps whitespace-only input while busy", () => {
+    const app = new TuiApp();
+    const anyApp = app as unknown as AppState;
+    const sent: string[] = [];
+    app.onSubmit(async (text) => { sent.push(text); });
+    anyApp.busy = true;
+    anyApp.input = "  ";
+    anyApp.cursorPos = 2;
+    anyApp.handleKey("\r");
+    assert.equal(anyApp.input, "  ");
+    assert.equal(anyApp.cursorPos, 2);
+    assert.deepEqual(sent, []);
+  });
+
+  it("still sends and clears when not busy", () => {
+    const app = new TuiApp();
+    const anyApp = app as unknown as AppState;
+    const sent: string[] = [];
+    app.onSubmit(async (text) => { sent.push(text); });
+    anyApp.input = "hello";
+    anyApp.cursorPos = 5;
+    anyApp.historyIdx = 2;
+    anyApp.handleKey("\r");
+    assert.deepEqual(sent, ["hello"]);
+    assert.equal(anyApp.input, "");
+    assert.equal(anyApp.cursorPos, 0);
+    assert.equal(anyApp.historyIdx, -1);
+  });
+
+  it("Enter on an empty buffer when not busy sends nothing and does not crash", () => {
+    const app = new TuiApp();
+    const anyApp = app as unknown as AppState;
+    const sent: string[] = [];
+    app.onSubmit(async (text) => { sent.push(text); });
+    anyApp.handleKey("\r");
+    assert.deepEqual(sent, []);
+    assert.equal(anyApp.input, "");
+    assert.equal(anyApp.cursorPos, 0);
+    assert.equal(anyApp.historyIdx, -1);
+  });
+});
