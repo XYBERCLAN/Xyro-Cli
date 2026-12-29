@@ -59,6 +59,11 @@ const ALLOW_ALWAYS = new Set([
   "git_log",
   "git_branch",
   "git_pr_view",
+  "ast_inspect_file",
+  "ast_find_symbol",
+  "git_show",
+  "git_diff_staged",
+  "git_diff_unstaged",
 ]);
 
 /** Tools that prompt for approval in an interactive terminal. */
