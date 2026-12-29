@@ -769,6 +769,12 @@ export class Agent {
         if (track.isDoom) {
           doomDetected = true;
           this.history.add({ role: "tool", tool_call_id: tc.id, content: `⛔ Stopped: ${name} was called with the same arguments ${DOOM_LOOP_THRESHOLD} times in a row. Change approach or explain what is blocking you.` });
+          // Ensure every remaining tool_call in this response gets a tool result,
+          // otherwise the conversation history is left with unanswered calls (HTTP 400).
+          const remaining = response.tool_calls.slice(response.tool_calls.indexOf(tc) + 1);
+          for (const rtc of remaining) {
+            this.history.add({ role: "tool", tool_call_id: rtc.id, content: "⛔ Not run: doom loop detected." });
+          }
           break;
         }
 
