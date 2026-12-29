@@ -334,7 +334,7 @@ export class LinkNode {
     const code = readConfig().lan?.[shortHash(this.project)] ?? null;
     if (code !== this.lanCode) {
       this.lanCode = code;
-      void this.restart();
+      void this.restart().catch((err) => { console.error("xyro link: restart failed", err); });
       return;
     }
     const dir = linkDir(this.project);
@@ -421,6 +421,7 @@ export class LinkNode {
       this.send(conn, this.wire("hello", {}));
     });
     socket.on("error", () => this.dialing.delete(peerId));
+    socket.on("close", () => this.dialing.delete(peerId));
     socket.setTimeout(PEER_TIMEOUT_MS, () => socket.destroy());
   }
 
