@@ -4,6 +4,7 @@
 import { execa, ResultPromise } from "execa";
 import { isDangerousCommand } from "./shell.js";
 import { workspaceRoot } from "../agent/workspace.js";
+import { killGroup } from "./proc.js";
 
 interface Job {
   id: number;
@@ -39,7 +40,7 @@ export async function bgStart(args: { command: string; name?: string }): Promise
   if (!command) return "❌ bg_start: `command` is required.";
   if (isDangerousCommand(command)) return "❌ Refused to execute dangerous command";
 
-  const proc = execa(command, { shell: true, cwd: workspaceRoot(), reject: false, all: true, buffer: false, env: { ...process.env, FORCE_COLOR: "0" } });
+  const proc = execa(command, { shell: true, cwd: workspaceRoot(), reject: false, all: true, buffer: false, detached: process.platform !== "win32", env: { ...process.env, FORCE_COLOR: "0" } });
   const job: Job = { id: nextId++, name: args.name || command.slice(0, 40), command, proc, output: "", startedAt: Date.now(), exitCode: null, done: false };
   jobs.set(job.id, job);
   proc.all?.on("data", (d: Buffer) => append(job, d.toString()));
@@ -65,9 +66,9 @@ export async function bgStop(args: { id: number }): Promise<string> {
   const job = jobs.get(Number(args.id));
   if (!job) return `❌ No background job #${args.id}.`;
   if (!job.done) {
-    job.proc.kill("SIGTERM");
-    const killer = setTimeout(() => job.proc.kill("SIGKILL"), 3000);
-    await Promise.race([job.proc.then(() => undefined), new Promise((r) => setTimeout(r, 3500))]);
+    killGroup(job.proc.pid, "SIGTERM");
+    const killer = setTimeout(() => killGroup(job.proc.pid, "SIGKILL"), 2000);
+    await Promise.race([job.proc.then(() => undefined), new Promise((r) => setTimeout(r, 2500))]);
     clearTimeout(killer);
   }
   jobs.delete(job.id);
@@ -81,7 +82,7 @@ export async function bgList(): Promise<string> {
 
 /** Stop every job (called on exit). */
 export function stopAllBackgroundJobs(): void {
-  for (const j of jobs.values()) if (!j.done) j.proc.kill("SIGTERM");
+  for (const j of jobs.values()) if (!j.done) killGroup(j.proc.pid, "SIGTERM");
   jobs.clear();
 }
 
