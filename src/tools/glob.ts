@@ -3,7 +3,7 @@
  * Find files by glob pattern across the project tree.
  */
 
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync, lstatSync } from "node:fs";
 import { join, relative } from "node:path";
 import { IGNORED_DIRS } from "../config/constants.js";
 import { resolveProjectPath } from "./safety.js";
@@ -44,8 +44,7 @@ function matchGlob(pattern: string, filePath: string): boolean {
   }
 }
 
-function walkDir(dir: string, root: string, results: string[], matcher: GitIgnoreMatcher, maxResults = 200): void {
-  if (results.length >= maxResults) return;
+function walkDir(dir: string, root: string, results: string[], matcher: GitIgnoreMatcher): void {
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -53,19 +52,20 @@ function walkDir(dir: string, root: string, results: string[], matcher: GitIgnor
     return;
   }
   for (const entry of entries) {
-    if (results.length >= maxResults) break;
     if (IGNORED_DIRS.has(entry)) continue;
     const fullPath = join(dir, entry);
-    const relPath = relative(root, fullPath).replace(/\\/g, "/");
-    if (matcher.isIgnored(relPath)) continue;
     let stat;
     try {
+      const lst = lstatSync(fullPath);
+      if (lst.isSymbolicLink()) continue;
       stat = statSync(fullPath);
     } catch {
       continue;
     }
+    const relPath = relative(root, fullPath).replace(/\\/g, "/");
+    if (matcher.isIgnored(relPath)) continue;
     if (stat.isDirectory()) {
-      walkDir(fullPath, root, results, matcher, maxResults);
+      walkDir(fullPath, root, results, matcher);
     } else {
       results.push(relPath);
     }
@@ -81,7 +81,7 @@ export async function glob(args: { pattern: string; path?: string }): Promise<st
   if (!pattern) return "❌ Error: pattern is required";
 
   const allFiles: string[] = [];
-  walkDir(root, root, allFiles, new GitIgnoreMatcher(root), 500);
+  walkDir(root, root, allFiles, new GitIgnoreMatcher(root));
 
   const matches = allFiles.filter((f) => matchGlob(pattern, f));
 
