@@ -122,6 +122,12 @@ export function tuiInit(onKey: (key: string) => void, onResize?: () => void, onM
   process.stdout.on("resize", resizeListener);
   width = OUT.columns || 80;
   height = OUT.rows || 24;
+
+  const restore = () => { tuiExit(); };
+  process.once("SIGTERM", () => { restore(); process.exit(143); });
+  process.once("SIGHUP", () => { restore(); process.exit(129); });
+  process.on("uncaughtException", (err) => { restore(); console.error(err); process.exit(1); });
+  process.on("unhandledRejection", (err) => { restore(); console.error(err); });
 }
 
 export function tuiExit(): void {
