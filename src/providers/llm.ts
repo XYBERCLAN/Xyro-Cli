@@ -108,15 +108,15 @@ export function isRateLimitError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   const lower = msg.toLowerCase();
   return (
-    lower.includes("429") ||
+    /\b429\b/.test(lower) ||
     lower.includes("rate limit") ||
     lower.includes("rate_limit") ||
     lower.includes("resource has been exhausted") ||
     lower.includes("resource_exhausted") ||
     lower.includes("too many requests") ||
     lower.includes("quota exceeded") ||
-    lower.includes("tpm") ||
-    lower.includes("rpm")
+    /\btpm\b/.test(lower) ||
+    /\brpm\b/.test(lower)
   );
 }
 
@@ -132,9 +132,10 @@ export function isTransientNetworkError(err: unknown): boolean {
   const cause = (err as any)?.cause?.message || (err as any)?.cause?.code || "";
   const combined = `${msg} ${cause}`.toLowerCase();
   return (
-    combined.includes("503") ||
-    combined.includes("502") ||
-    combined.includes("504") ||
+    /\b500\b/.test(combined) ||
+    /\b502\b/.test(combined) ||
+    /\b503\b/.test(combined) ||
+    /\b504\b/.test(combined) ||
     combined.includes("overloaded") ||
     combined.includes("service unavailable") ||
     combined.includes("timed out") ||
