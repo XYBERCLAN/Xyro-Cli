@@ -86,6 +86,12 @@ function processInputBuffer(): void {
     let tok: string;
     const cp = inputBuf.codePointAt(0) || 0;
     if (cp === 27) {
+      // An escape sequence may be split across stdin chunks (large paste, Esc).
+      // If the buffer looks like an incomplete CSI/OSC/SS3 sequence, wait for
+      // the rest of it instead of consuming a partial ESC.
+      if (/^\u001b\[[0-9;?]*$/.test(inputBuf)) break; // incomplete CSI
+      if (/^\u001b\][^\u0007]*$/.test(inputBuf)) break; // incomplete OSC
+      if (/^\u001bO$/.test(inputBuf)) break; // incomplete SS3
       const m = inputBuf.match(/^\u001b(\[[0-9;?]*[~A-Za-z]|\][^\u0007]*\u0007|O[A-Za-z])?/);
       tok = m ? m[0] : "\u001b";
     } else {
