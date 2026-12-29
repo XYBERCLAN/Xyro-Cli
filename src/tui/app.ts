@@ -1803,6 +1803,18 @@ export class TuiApp {
     ].some((m) => m.isOpen());
   }
 
+  private hasOverlay(): boolean {
+    return (
+      this.permissionModal.isOpen() || this.updatePopup.isOpen() || this.expertsModal.isOpen() ||
+      this.rewindModal.isOpen() || this.hooksModal.isOpen() || this.mcpModal.isOpen() ||
+      this.quotaModal.isOpen() || this.modelPicker.isOpen() || this.commandPicker.isOpen() ||
+      this.filePicker.isOpen() || this.agentPicker.isOpen() || this.languagePicker.isOpen() ||
+      this.skillsModal.isOpen() || this.sessionsModal.isOpen() || this.pluginsModal.isOpen() ||
+      this.themePicker.isOpen() || this.providerPicker.isOpen() || this.statusModal.isOpen() ||
+      this.costModal.isOpen() || this.welcomeOpen || this.plan?.state === "pending"
+    );
+  }
+
   private closeAnyOverlay(): boolean {
     if (this.permissionModal.isOpen()) { this.permissionModal.close(); return true; }
     if (this.updatePopup.isOpen()) { this.updatePopup.close(); return !this.updatePopup.isOpen(); }
@@ -1893,21 +1905,32 @@ export class TuiApp {
     const cp = key.codePointAt(0) || 0;
 
     // Bracketed paste: keep every character (including newlines) as text.
-    if (key === "\u001b[200~") {
-      if (this.introStart) this.finishIntro();
-      this.pasting = true;
-      this.pasteBuffer = "";
-      return;
-    }
-    if (this.pasting) {
-      if (key === "\u001b[201~") {
-        this.pasting = false;
-        this.insertText(this.pasteBuffer);
+    // Only handle it for the main prompt; when an overlay/picker is open, let
+    // that overlay process the paste (its own input field) instead.
+    if (!this.hasOverlay()) {
+      if (key === "\u001b[200~") {
+        if (this.introStart) this.finishIntro();
+        this.pasting = true;
         this.pasteBuffer = "";
-      } else {
-        this.pasteBuffer += key;
+        return;
       }
-      return;
+      if (this.pasting) {
+        if (key === "\u001b[201~") {
+          this.pasting = false;
+          this.insertText(this.pasteBuffer);
+          this.pasteBuffer = "";
+        } else {
+          this.pasteBuffer += key;
+        }
+        return;
+      }
+    } else {
+      // If a paste was in progress and an overlay opened, drop the buffer so it
+      // does not leak into the hidden prompt later.
+      if (this.pasting) {
+        this.pasting = false;
+        this.pasteBuffer = "";
+      }
     }
 
     // Any key skips the first-launch intro

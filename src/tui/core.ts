@@ -86,6 +86,12 @@ function processInputBuffer(): void {
     let tok: string;
     const cp = inputBuf.codePointAt(0) || 0;
     if (cp === 27) {
+      // An escape sequence may be split across stdin chunks (large paste, Esc).
+      // If the buffer looks like an incomplete CSI/OSC/SS3 sequence, wait for
+      // the rest of it instead of consuming a partial ESC.
+      if (/^\u001b\[[0-9;?]*$/.test(inputBuf)) break; // incomplete CSI
+      if (/^\u001b\][^\u0007]*$/.test(inputBuf)) break; // incomplete OSC
+      if (/^\u001bO$/.test(inputBuf)) break; // incomplete SS3
       const m = inputBuf.match(/^\u001b(\[[0-9;?]*[~A-Za-z]|\][^\u0007]*\u0007|O[A-Za-z])?/);
       tok = m ? m[0] : "\u001b";
     } else {
@@ -122,6 +128,14 @@ export function tuiInit(onKey: (key: string) => void, onResize?: () => void, onM
   process.stdout.on("resize", resizeListener);
   width = OUT.columns || 80;
   height = OUT.rows || 24;
+
+  // Restore the terminal on signals / fatal errors so alt screen, raw mode and
+  // mouse tracking do not stay on after an abnormal exit.
+  const restore = () => { tuiExit(); };
+  process.once("SIGTERM", () => { restore(); process.exit(143); });
+  process.once("SIGHUP", () => { restore(); process.exit(129); });
+  process.on("uncaughtException", (err) => { restore(); console.error(err); process.exit(1); });
+  process.on("unhandledRejection", (err) => { restore(); console.error(err); });
 }
 
 export function tuiExit(): void {

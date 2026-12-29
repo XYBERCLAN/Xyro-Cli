@@ -20,7 +20,7 @@ export interface ShellResult {
   failed: boolean;
 }
 
-function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
+export function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
   if (!pid) return;
   try {
     if (process.platform === "win32") process.kill(pid, signal);
