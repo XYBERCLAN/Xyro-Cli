@@ -38,6 +38,7 @@ export function loadPersistedConfig(): PersistedConfig {
     const p = configPath();
     if (!fs.existsSync(p)) return {};
     const data = fs.readFileSync(p, "utf-8");
+    if (data.trim() === "") return {};
     return JSON.parse(data) as PersistedConfig;
   } catch {
     return {};
@@ -48,6 +49,15 @@ export function savePersistedConfig(config: PersistedConfig): void {
   const dir = getConfigDir();
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
+  }
+  const p = configPath();
+  if (fs.existsSync(p)) {
+    try {
+      const raw = fs.readFileSync(p, "utf-8");
+      if (raw.trim() !== "") JSON.parse(raw);
+    } catch {
+      throw new Error(`Refusing to overwrite corrupt config file: ${p}`);
+    }
   }
   const existing = loadPersistedConfig();
   const merged: PersistedConfig = {
@@ -60,9 +70,11 @@ export function savePersistedConfig(config: PersistedConfig): void {
     ...(config.providerKeys !== undefined
       ? { providerKeys: { ...existing.providerKeys, ...config.providerKeys } } : {}),
   };
-  // Holds API keys: readable by you only
-  fs.writeFileSync(configPath(), JSON.stringify(merged, null, 2), { encoding: "utf-8", mode: 0o600 });
-  tightenFile(configPath());
+  const tmp = `${p}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(merged, null, 2), { encoding: "utf-8", mode: 0o600 });
+  tightenFile(tmp);
+  fs.renameSync(tmp, p);
+  tightenFile(p);
 }
 
 // ── Per-provider key store ──────────────────────────────────────────────────
