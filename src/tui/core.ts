@@ -414,10 +414,16 @@ export function visualWidth(text: string): number {
   for (const ch of text.replace(/\u001b\[[0-9;]*m/g, "")) {
     const cp = ch.codePointAt(0) || 0;
     if (cp >= 0x1100 && cp <= 0x115f) w += 2; // Hangul Jamo
+    else if (cp === 0x26d4) w += 2; // ⛔
+    else if (cp === 0x2705) w += 2; // ✅
+    else if (cp === 0x274c) w += 2; // ❌
+    else if (cp === 0x2b50) w += 2; // ⭐
     else if (cp >= 0x2e80 && cp <= 0xa4cf) w += 2; // CJK
     else if (cp >= 0xac00 && cp <= 0xd7a3) w += 2; // Hangul
     else if (cp >= 0xf900 && cp <= 0xfaff) w += 2; // CJK compat
-    else if (cp >= 0x1f300 && cp <= 0x1f9ff) w += 2; // emoji
+    else if (cp >= 0x1f004 && cp <= 0x1f0cf) w += 2;
+    else if (cp >= 0x1f300 && cp <= 0x1faff) w += 2; // emoji & pictographs
+    else if (cp >= 0x1f1e6 && cp <= 0x1f1ff) w += 2; // flags
     else w += 1;
   }
   return w;
@@ -427,9 +433,10 @@ function clipToWidth(text: string, maxWidth: number): string {
   let out = "";
   let w = 0;
   for (const ch of text.replace(/\u001b\[[0-9;]*m/g, "")) {
-    if (w >= maxWidth) break;
+    const cw = visualWidth(ch);
+    if (w + cw > maxWidth) break;
     out += ch;
-    w += visualWidth(ch);
+    w += cw;
   }
   return out;
 }
