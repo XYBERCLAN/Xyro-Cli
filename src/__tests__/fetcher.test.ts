@@ -42,14 +42,12 @@ describe("Live Model Discovery & Classification", () => {
     assert.equal(sorted[3].isFree, false);
   });
 
-  it("falls back to default provider models when offline or unreachable", async () => {
+  it("propagates failure instead of caching a bogus live list", async () => {
     const fallbackIds = ["moonshotai/kimi-k3-free", "anthropic/claude-3.5-sonnet"];
-    const models = await fetchLiveProviderModels("https://invalid-non-existent-url.local/v1", "test-key", "tokenrouter", fallbackIds);
-
-    assert.ok(models.length >= 2);
-    // Free model should be sorted at top
-    assert.equal(models[0].id, "moonshotai/kimi-k3-free");
-    assert.equal(models[0].isFree, true);
+    await assert.rejects(
+      () => fetchLiveProviderModels("https://invalid-non-existent-url.local/v1", "test-key", "tokenrouter", fallbackIds),
+      (err) => err instanceof Error,
+    );
   });
 
   it("contains TokenRouter in FREE_PROVIDERS and DEFAULT_MODELS", () => {

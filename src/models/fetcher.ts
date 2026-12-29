@@ -174,29 +174,31 @@ export async function fetchLiveProviderModels(
       throw new KeyRejectedError(res.status);
     }
 
-    if (res.ok) {
-      const body = (await res.json()) as any;
-      const rawList: any[] = Array.isArray(body)
-        ? body
-        : Array.isArray(body?.data)
-          ? body.data
-          : Array.isArray(body?.models)
-            ? body.models
-            : [];
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) throw new KeyRejectedError(res.status);
+      throw new Error(`Model fetch failed: HTTP ${res.status}`);
+    }
+    const body = (await res.json()) as any;
+    const rawList: any[] = Array.isArray(body)
+      ? body
+      : Array.isArray(body?.data)
+        ? body.data
+        : Array.isArray(body?.models)
+          ? body.models
+          : [];
 
-      for (const item of rawList) {
-        const id = typeof item === "string" ? item : item.id || item.name;
-        if (!id || typeof id !== "string") continue;
-        if (!isChatModel(id, typeof item === "string" ? undefined : item)) continue;
-        const name = item.name || id;
-        const pricing = item.pricing;
-        const model = classifyModel(id, name, providerId, pricing);
-        modelsMap.set(id, model);
-      }
+    for (const item of rawList) {
+      const id = typeof item === "string" ? item : item.id || item.name;
+      if (!id || typeof id !== "string") continue;
+      if (!isChatModel(id, typeof item === "string" ? undefined : item)) continue;
+      const name = item.name || id;
+      const pricing = item.pricing;
+      const model = classifyModel(id, name, providerId, pricing);
+      modelsMap.set(id, model);
     }
   } catch (err) {
     if (err instanceof KeyRejectedError) throw err;
-    // Network timeout or error — fallback smoothly
+    throw err instanceof Error ? err : new Error(String(err));
   }
 
   for (const fid of fallbackIds) {
