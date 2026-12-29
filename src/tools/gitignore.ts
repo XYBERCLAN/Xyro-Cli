@@ -65,10 +65,13 @@ export class GitIgnoreMatcher {
         .replace(/__Q__/g, "[^/]") +
       "/?)";
 
-    // An unanchored pattern applies at any depth; a dir-only pattern must match
-    // a path component boundary.
-    const suffix = dirOnly ? "(?:/|$)" : "";
-    const source = anchored ? `^${regexSrc}${suffix}` : `(^|/)${regexSrc}${suffix}`;
+    // Anchor the match to the end of the path (or to a directory boundary) so
+    // that a pattern like `build` does not also hide `src/builder.ts` and a
+    // pattern like `*.log` does not hide `a.logic.ts`. A pattern may still
+    // match everything inside a directory it ignores (`build/foo.txt`).
+    const source = anchored
+      ? `^${regexSrc}(?:/.*)?$`
+      : `(^|/)${regexSrc}(?:/.*)?$`;
     return { negated, regex: new RegExp(source) };
   }
 
