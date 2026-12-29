@@ -1,6 +1,6 @@
 # XYRO Roadmap — toward the best terminal coding agent
 
-> Written 2026-10-09 from a full read of `src/` (~11.8k LOC, TypeScript, Node ≥ 20).
+> Written 2026-10-09, last reviewed 2026-12-29.
 > Priorities: **P0** = broken or unsafe today · **P1** = core parity with top agents · **P2** = differentiators · **P3** = polish.
 
 ---
@@ -24,14 +24,14 @@
 
 ## P0 — Fix what is broken or unsafe
 
-- [ ] **Re-register orphaned tools.** `glob.ts`, `fetch.ts` (`fetch_url`), `subagent.ts` (`spawn_agent(s)`), `todos.ts` (`write_todos`), `undo.ts` (`revert_file`), `propose.ts`, `end_turn.ts`, `find_files.ts` exist but are **not in `registry.ts`** since commit `d2c7e45`. The agent can't plan, delegate, fetch docs or undo.
-- [ ] **Restore loop features deleted in `d2c7e45`**: doom-loop guard (`DOOM_LOOP_THRESHOLD`), `buildLocalContextSummary`, provider failover (`getFallbackChain`), `END_TURN_TOOL_NAMES`. Four tests currently fail because of this (`agent_resilience`, `failover`, `loop_features`, `freebuff_features`).
+- [x] **Re-register orphaned tools.** `glob`, `fetch_url`, `spawn_agent(s)`, `write_todos`, `revert_file`, `propose_write_file`, `end_turn`, `find_files` are registered in `registry.ts`.
+- [x] **Restore loop features deleted in `d2c7e45`**: doom-loop guard (`DOOM_LOOP_THRESHOLD`), `buildLocalContextSummary`, `END_TURN_TOOL_NAMES` are present in `src/agent/loop.ts`.
 - [ ] **Sub-agent permission bypass.** `runSubAgent` (`src/tools/subagent.ts:128`) calls `executeTool` with no approval gate; the `generic` type has all tools. Route through `requestPermission` or restrict sub-agents to read-only tools.
 - [ ] **Renderer burns CPU.** `paintFrame` (`src/tui/core.ts:281`) repaints the entire screen every 80 ms, even when idle. Add diffing + idle detection (see §3). This also stops the laptop fans spinning up.
 - [ ] **Shell safety → real sandbox.** The denylist (`src/config/platform.ts`) is a backstop, not a boundary. Add an opt-in sandbox (`bwrap` on Linux, `sandbox-exec` on macOS) with no network and write access only to the project dir.
 - [ ] **Shell-injection in git helpers.** Remaining `execSync` string commands (`parseRepoFromRemote`) → use `execa` arg arrays everywhere.
 - [ ] **README honesty.** Header says "Automated commit by XYRO" three times; "MCP" is claimed but not implemented; footer shows a hard-coded "1 MCP" (`app.ts:153`). Fix copy and counters.
-- [ ] **Dead code.** `src/tui/ink-app.tsx` (289 LOC) is imported nowhere — delete it or make Ink the renderer, not both. Drop `ink`/`react` deps if unused.
+- [x] **Dead code.** `src/tui/ink-app.tsx` deleted and `ink`/`react`/`chalk`/`gradient-string` deps dropped.
 - [ ] Stop committing scratch dirs (`__test_tmp__`, `__test_security__`) — tests should write to `os.tmpdir()`.
 
 ---
