@@ -256,7 +256,10 @@ export async function tournament(args: TournamentArgs): Promise<string> {
   const ranked = rank(scores);
   const best = ranked[0];
   const bestValid = best.changed.length > 0 && !best.error;
-  const passes = bestValid && best.checkPassed !== false && best.intentsBroken === 0;
+  const passes = bestValid &&
+    best.intentsBroken === 0 &&
+    best.checkPassed !== false &&
+    (best.typeErrors === null || best.typeErrors === 0);
   const winner = passes ? best : null;
   recordTournament(contestants.map((c) => c.model), winner?.contestant.model ?? null);
   // Contestants that produced work are evidence for their skills; API failures are not
