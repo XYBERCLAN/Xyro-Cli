@@ -852,7 +852,7 @@ export function getToolDefinitions(): OpenAI.ChatCompletionTool[] {
 }
 
 /** Read-only tools: what XYRO may use in plan mode (no writes, no commands, no network). */
-const PLAN_MODE_TOOLS = new Set([
+export const PLAN_MODE_TOOLS = new Set([
   "read_file", "list_files", "glob", "search_code", "find_files", "repo_map", "ast_inspect_file", "ast_find_symbol",
   "write_todos", "propose_plan", "exit_plan", "end_turn", "task_completed", "team_notes", "intent_check", "skill_search", "skill_load",
   "git_status", "git_diff", "git_log", "git_branch", "git_show", "git_diff_staged", "git_diff_unstaged", "git_pr_view",

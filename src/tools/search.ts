@@ -17,7 +17,7 @@ export async function searchCode(args: { pattern: string; path?: string }): Prom
   ignorePatterns.push("**/.*/**");
 
   const files = await fg("**/*", {
-    cwd: dir,
+    cwd: resolved.path,
     dot: false,
     onlyFiles: true,
     ignore: ignorePatterns,
@@ -32,7 +32,7 @@ export async function searchCode(args: { pattern: string; path?: string }): Prom
   for (const rel of files) {
     if (matches.length >= 50) break;
     if (matcher.isIgnored(rel)) continue;
-    const fullPath = join(dir, rel);
+    const fullPath = join(resolved.path, rel);
     try {
       const content = readFileSync(fullPath, "utf-8");
       const lines = content.split(/\r?\n/);

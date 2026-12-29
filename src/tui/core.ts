@@ -414,10 +414,21 @@ export function visualWidth(text: string): number {
   for (const ch of text.replace(/\u001b\[[0-9;]*m/g, "")) {
     const cp = ch.codePointAt(0) || 0;
     if (cp >= 0x1100 && cp <= 0x115f) w += 2; // Hangul Jamo
+    else if (cp >= 0x231a && cp <= 0x231b) w += 2; // watch/hourglass
+    else if (cp >= 0x23e9 && cp <= 0x23ec) w += 2; // play/pause
+    else if (cp >= 0x23f0 && cp <= 0x23f3) w += 2; // timer
+    else if (cp >= 0x25fd && cp <= 0x25fe) w += 2; // squares
+    else if (cp >= 0x2600 && cp <= 0x27bf) w += 2; // misc symbols & dingbats (✅ ❌ ⛔ ⭐ …)
+    else if (cp >= 0x2b00 && cp <= 0x2bff) w += 2; // misc symbols and arrows
     else if (cp >= 0x2e80 && cp <= 0xa4cf) w += 2; // CJK
     else if (cp >= 0xac00 && cp <= 0xd7a3) w += 2; // Hangul
     else if (cp >= 0xf900 && cp <= 0xfaff) w += 2; // CJK compat
-    else if (cp >= 0x1f300 && cp <= 0x1f9ff) w += 2; // emoji
+    else if (cp >= 0x1f004 && cp <= 0x1f0cf) w += 2; // mahjong/domino
+    else if (cp >= 0x1f18e && cp <= 0x1f18e) w += 2;
+    else if (cp >= 0x1f191 && cp <= 0x1f19a) w += 2;
+    else if (cp >= 0x1f200 && cp <= 0x1f251) w += 2;
+    else if (cp >= 0x1f300 && cp <= 0x1faff) w += 2; // emoji & pictographs
+    else if (cp >= 0x1f1e6 && cp <= 0x1f1ff) w += 2; // flags
     else w += 1;
   }
   return w;
@@ -427,9 +438,10 @@ function clipToWidth(text: string, maxWidth: number): string {
   let out = "";
   let w = 0;
   for (const ch of text.replace(/\u001b\[[0-9;]*m/g, "")) {
-    if (w >= maxWidth) break;
+    const cw = visualWidth(ch);
+    if (w + cw > maxWidth) break;
     out += ch;
-    w += visualWidth(ch);
+    w += cw;
   }
   return out;
 }

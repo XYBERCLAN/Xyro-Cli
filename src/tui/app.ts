@@ -2140,10 +2140,12 @@ export class TuiApp {
     if (cp === 13) {
       this.closeAnyOverlay();
       const text = this.input.trim();
+      // Keep the typed draft while XYRO is busy (do not erase it).
+      if (this.busy) return;
       this.input = "";
       this.cursorPos = 0;
       this.historyIdx = -1;
-      if (!text || this.busy) return;
+      if (!text) return;
 
       // Pop-out modal triggers
       if (text === "/rewind" || text === "/undo") {

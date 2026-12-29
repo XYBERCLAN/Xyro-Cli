@@ -6,6 +6,14 @@ dist/
 __test_security__/
 __test_tmp__/
 .claude/settings.local.json
+.git_commit_msg_tmp
+.agents/
+.claude/skills/
+skills-lock.json
+*.bat
+portfolio.html
+snake.sh
+.xyro/
 
 # vhs output of the screenshot tape (only the PNGs are kept)
 docs/demo/.screenshots.gif
